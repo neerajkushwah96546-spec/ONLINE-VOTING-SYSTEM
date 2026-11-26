@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Online Voting System</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+</head>
+<body>
+    <header class="topbar">
+        <span class="title">Online Voting System <span class="auth-tag">Student election portal</span></span>
+        <span class="user">
+            <span id="voter-name"></span>
+            <button id="logout" class="btn ghost" type="button">Log out</button>
+        </span>
+    </header>
+
+    <main class="container">
+        <section class="card panel">
+            <div class="panel-head">
+                <h2 id="election-title"></h2>
+                <span id="election-status" class="pill"></span>
+            </div>
+            <p id="voting-instruction" class="muted voting-instruction"></p>
+            <div class="dashboard-meta">
+                <span id="vote-status" class="banner info" role="status" aria-live="polite"></span>
+                <p class="election-deadline"><i class="fa-regular fa-calendar" aria-hidden="true"></i> <strong id="election-deadline"></strong></p>
+            </div>
+            <ol id="vote-steps" class="election-steps" aria-label="Voting progress">
+                <li data-step="1"><span>1</span> Choose a candidate</li>
+                <li data-step="2"><span>2</span> Confirm your choice</li>
+                <li data-step="3"><span>3</span> Vote recorded</li>
+            </ol>
+        </section>
+
+        <p id="results-link-container" class="results-dashboard-link" hidden>
+            <a class="btn primary" href="results.html"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> View results</a>
+        </p>
+        <p id="results-pending" class="results-pending" hidden>Results will be published soon.</p>
+
+        <section class="card panel">
+            <fieldset id="candidate-fieldset" class="candidate-fieldset">
+                <legend id="candidate-legend" class="candidate-legend">Choose one candidate</legend>
+                <p id="candidate-instruction" class="muted candidate-instruction">Select a candidate to continue.</p>
+                <div id="candidates" class="candidate-list"></div>
+            </fieldset>
+            <div id="actions" class="actions" hidden>
+                <span id="selected-candidate-label" class="selected-candidate-label">Choose a candidate</span>
+                <button id="cast" class="btn primary" type="button" disabled>Cast vote</button>
+            </div>
+            <p id="shared-device-note" class="note" hidden>If you’re using a shared computer, log out when you’re finished.</p>
+            <p id="voter-results-note" class="note" hidden></p>
+            <button id="check-vote-status" class="btn ghost check-vote-status" type="button" hidden>Check my status</button>
+        </section>
+    </main>
+
+    <div id="confirm" class="vote-confirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-heading">
+        <section class="confirm-card">
+            <p class="confirm-step">Step 3 of 3 · Final review</p>
+            <h2 id="confirm-heading">Confirm your vote</h2>
+            <p class="confirm-intro">You are voting for:</p>
+            <div id="confirm-candidate" class="confirm-candidate"></div>
+            <p class="confirm-warning"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Once you cast your vote, you cannot change it.</p>
+            <div class="confirm-actions">
+                <button id="confirm-yes" class="btn primary" type="button">Cast my vote</button>
+                <button id="confirm-no" class="btn ghost" type="button">Change my choice</button>
+            </div>
+        </section>
+    </div>
+
+    <div id="vote-success" class="vote-success" hidden role="status" aria-live="polite">
+        <div id="vote-success-card" class="vote-success-card">
+            <svg class="success-check" viewBox="0 0 64 64" aria-hidden="true">
+                <circle class="success-circle" cx="32" cy="32" r="27"></circle>
+                <path class="success-tick" d="M19 33 28 42 46 23"></path>
+            </svg>
+            <h2>Vote recorded</h2>
+            <p>Your vote has been submitted successfully.</p>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        const el = id => document.getElementById(id);
+        const initials = name => name.split(" ").map(word => word[0]).join("").slice(0, 2).toUpperCase();
+        let candidates = [];
+        let election = null;
+        let voter = null;
+        let hasVoted = false;
+        let selectedId = null;
+        let voteUncertain = false;
+        let confirmationOpen = false;
+
+        function parseDeadline(value) {
+            const match = /^\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:\s+(\d{1,2}):(\d{2})\s*(AM|PM))?\s*$/i.exec(value || "");
+            if (!match) return null;
+            const monthNames = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+            const month = monthNames.indexOf(match[2].toLowerCase());
+            if (month < 0) return null;
+            let hour = match[4] ? Number(match[4]) % 12 : 23;
+            if (match[4] && match[6].toUpperCase() === "PM") hour += 12;
+            const minute = match[5] ? Number(match[5]) : 59;
+            const second = match[4] ? 0 : 59;
+            const date = new Date(Number(match[3]), month, Number(match[1]), hour, minute, second);
+            if (date.getFullYear() !== Number(match[3]) || date.getMonth() !== month || date.getDate() !== Number(match[1])) return null;
+            return date;
+        }
+
+        function parseDatabaseTime(value) {
+            if (!value) return null;
+            const parsed = new Date(value.replace(" ", "T"));
+            return Number.isNaN(parsed.getTime()) ? null : parsed;
+        }
+
+        function formatDate(value, options = { day: "numeric", month: "long" }) {
+            return value ? new Intl.DateTimeFormat(undefined, options).format(value) : "the scheduled date";
+        }
+
+        function formatTime(value) {
+            const date = parseDatabaseTime(value);
+            return date ? new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(date) : "";
+        }
+
+        function candidateOrderKey() { return voter ? "candidate-order-" + voter.id : ""; }
+
+        function shuffleCandidates(items) {
+            const none = items.filter(candidate => candidate.name.trim().toLowerCase() === "none of the above");
+            const rest = items.filter(candidate => candidate.name.trim().toLowerCase() !== "none of the above");
+            try {
+                const saved = JSON.parse(sessionStorage.getItem(candidateOrderKey()) || "null");
+                if (Array.isArray(saved)) {
+                    const byId = new Map(rest.map(candidate => [candidate.id, candidate]));
+                    const ordered = saved.map(id => byId.get(id)).filter(Boolean);
+                    rest.forEach(candidate => { if (!saved.includes(candidate.id)) ordered.push(candidate); });
+                    sessionStorage.setItem(candidateOrderKey(), JSON.stringify(ordered.map(candidate => candidate.id)));
+                    return ordered.concat(none);
+                }
+            } catch (_) { /* Create a fresh order for this tab's voter session. */ }
+            for (let index = rest.length - 1; index > 0; index--) {
+                const swap = Math.floor(Math.random() * (index + 1));
+                [rest[index], rest[swap]] = [rest[swap], rest[index]];
+            }
+            try { sessionStorage.setItem(candidateOrderKey(), JSON.stringify(rest.map(candidate => candidate.id))); } catch (_) { }
+            return rest.concat(none);
+        }
+
+        function setVoteStatus(message, kind = "info") {
+            const status = el("vote-status");
+            status.className = "banner " + kind;
+            status.textContent = message;
+        }
+
+        function updateDeadlineLine() {
+            if (!election) return;
+            const deadline = parseDeadline(election.deadline);
+            if (election.status === "CLOSED") {
+                const closedAt = parseDatabaseTime(election.closedAt);
+                const displayDate = closedAt || deadline;
+                el("election-deadline").textContent = "Voting closed on " + formatDate(displayDate);
+                return;
+            }
+            if (!deadline) {
+                el("election-deadline").textContent = "Voting closes on " + election.deadline;
+                return;
+            }
+            const remaining = deadline.getTime() - Date.now();
+            if (remaining <= 0) {
+                el("election-deadline").textContent = "Voting deadline has passed; updating election status…";
+                return;
+            }
+            const dayCount = Math.floor(remaining / 86400000);
+            const hourCount = Math.floor((remaining % 86400000) / 3600000);
+            const minuteCount = Math.max(1, Math.floor((remaining % 3600000) / 60000));
+            let left = dayCount > 0 ? dayCount + (dayCount === 1 ? " day" : " days")
+                : hourCount > 0 ? hourCount + (hourCount === 1 ? " hour" : " hours")
+                    : minuteCount + (minuteCount === 1 ? " minute" : " minutes");
+            const when = formatDate(deadline, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+            el("election-deadline").textContent = "Voting closes in " + left + " (" + when + ")";
+        }
+
+        function updateStepper(currentStep) {
+            document.querySelectorAll("#vote-steps li").forEach(item => {
+                const step = Number(item.dataset.step);
+                item.classList.toggle("is-complete", step < currentStep);
+                item.classList.toggle("is-current", step === currentStep);
+                item.querySelector("span").textContent = step < currentStep ? "✓" : String(step);
+            });
+        }
+
+        function hideConfirm() {
+            el("confirm").hidden = true;
+            confirmationOpen = false;
+        }
+
+        function render() {
+            if (!election || !voter) return;
+            const electionOpen = election.status === "OPEN";
+            const canChoose = electionOpen && !hasVoted && !voteUncertain;
+            el("election-status").textContent = electionOpen ? "Open" : "Closed";
+            el("election-status").className = "pill " + (electionOpen ? "status-open" : "status-closed");
+            el("voting-instruction").textContent = electionOpen
+                ? "Select one candidate and confirm your choice. You can vote only once."
+                : hasVoted ? "Your ballot is recorded. Candidate information is read-only."
+                    : "Voting is closed. Candidate information is shown for reference only.";
+
+            if (voteUncertain) {
+                setVoteStatus("We couldn’t confirm your vote. Check your status before trying again.", "warning");
+            } else if (hasVoted) {
+                const recordedAt = formatTime(voter.votedAt);
+                const status = el("vote-status");
+                status.className = "banner success";
+                status.replaceChildren();
+                const recordedMessage = document.createElement("span");
+                recordedMessage.textContent = "Your vote was recorded" + (recordedAt ? " on " + recordedAt : "") + ".";
+                status.append(recordedMessage);
+                const receiptLine = document.createElement("span");
+                receiptLine.className = "vote-receipt-line";
+                receiptLine.textContent = voter.receipt ? "Receipt: " + voter.receipt : "A receipt is unavailable for this earlier vote.";
+                status.append(receiptLine);
+            } else if (!electionOpen) {
+                setVoteStatus("Voting closed on " + formatDate(parseDatabaseTime(election.closedAt) || parseDeadline(election.deadline)) + ". You did not vote in this election.", "info");
+            } else {
+                setVoteStatus("You haven’t voted yet. Choose a candidate below.", "info");
+            }
+
+            const list = el("candidates");
+            list.replaceChildren();
+            candidates.forEach(candidate => {
+                const isNoneOption = candidate.name.trim().toLowerCase() === "none of the above";
+                const row = document.createElement(canChoose ? "label" : "article");
+                row.className = "candidate" + (canChoose && selectedId === candidate.id ? " selected" : "") + (canChoose ? "" : " read-only");
+                row.style.setProperty("--candidate-color", candidate.color);
+
+                if (canChoose) {
+                    const radio = document.createElement("input");
+                    radio.type = "radio";
+                    radio.name = "candidate";
+                    radio.value = candidate.id;
+                    radio.checked = selectedId === candidate.id;
+                    radio.addEventListener("change", () => { selectedId = candidate.id; hideConfirm(); render(); });
+                    row.append(radio);
+                }
+
+                const avatar = document.createElement("div");
+                avatar.className = "avatar" + (isNoneOption ? " avatar-none" : "");
+                avatar.setAttribute("aria-hidden", "true");
+                avatar.textContent = isNoneOption ? "" : initials(candidate.name);
+
+                const info = document.createElement("div");
+                info.className = "candidate-info";
+                const name = document.createElement("div");
+                name.className = "name";
+                name.textContent = candidate.name;
+                info.append(name);
+                if (!isNoneOption && candidate.party) {
+                    const party = document.createElement("div");
+                    party.className = "party";
+                    const symbol = document.createElement("span");
+                    symbol.className = "party-symbol";
+                    symbol.setAttribute("aria-hidden", "true");
+                    symbol.textContent = "•";
+                    party.append(symbol);
+                    party.append(" Party: " + candidate.party);
+                    info.append(party);
+                }
+                if (candidate.course) {
+                    const course = document.createElement("div");
+                    course.className = "course";
+                    course.textContent = candidate.course;
+                    info.append(course);
+                }
+                if (candidate.agenda) {
+                    const agenda = document.createElement("p");
+                    agenda.className = "agenda";
+                    agenda.textContent = candidate.agenda;
+                    info.append(agenda);
+                }
+                row.append(avatar, info);
+                list.append(row);
+            });
+            const selectedCandidate = candidates.find(candidate => candidate.id === selectedId);
+            el("actions").hidden = !canChoose || !selectedCandidate || confirmationOpen;
+            el("selected-candidate-label").replaceChildren("Selected: ");
+            if (selectedCandidate) {
+                const selectedName = document.createElement("strong");
+                selectedName.textContent = selectedCandidate.name;
+                el("selected-candidate-label").append(selectedName);
+            }
+            el("cast").disabled = !canChoose || !selectedCandidate;
+            el("vote-steps").hidden = !canChoose || voteUncertain;
+            if (canChoose && !confirmationOpen) updateStepper(selectedId === null ? 1 : 2);
+            el("check-vote-status").hidden = !voteUncertain;
+            el("shared-device-note").hidden = !hasVoted;
+            el("voter-results-note").hidden = !hasVoted || election.resultsPublished;
+            el("results-link-container").hidden = !election.resultsPublished;
+            el("results-pending").hidden = election.status !== "CLOSED" || election.resultsPublished;
+            updateDeadlineLine();
+        }
+
+        function showConfirm(candidate) {
+            const isNoneOption = candidate.name.trim().toLowerCase() === "none of the above";
+            const target = el("confirm-candidate");
+            target.replaceChildren();
+            target.style.setProperty("--candidate-color", candidate.color);
+            const avatar = document.createElement("div");
+            avatar.className = "avatar" + (isNoneOption ? " avatar-none" : "");
+            avatar.setAttribute("aria-hidden", "true");
+            avatar.textContent = isNoneOption ? "" : initials(candidate.name);
+            const details = document.createElement("div");
+            const name = document.createElement("strong");
+            name.textContent = candidate.name;
+            details.append(name);
+            if (!isNoneOption && candidate.party) {
+                const party = document.createElement("p");
+                party.textContent = "•  " + candidate.party;
+                details.append(party);
+            }
+            target.append(avatar, details);
+            el("confirm").hidden = false;
+        }
+
+        function showVoteSuccess() {
+            const success = el("vote-success");
+            success.hidden = false;
+            success.classList.remove("is-visible");
+            void success.offsetWidth;
+            success.classList.add("is-visible");
+            window.setTimeout(() => { success.classList.remove("is-visible"); success.hidden = true; }, 2200);
+        }
+
+        el("logout").addEventListener("click", async () => {
+            try { await api("/logout", { method: "POST" }); } catch (_) { /* Clear local session regardless. */ }
+            if (voter) sessionStorage.removeItem("candidate-order-" + voter.id);
+            clearSession();
+            window.location.href = "login.html";
+        });
+
+        el("cast").addEventListener("click", () => {
+            const candidate = candidates.find(item => item.id === selectedId);
+            if (candidate) { confirmationOpen = true; updateStepper(3); showConfirm(candidate); el("actions").hidden = true; }
+        });
+        el("confirm-no").addEventListener("click", () => { hideConfirm(); render(); });
+        el("confirm-yes").addEventListener("click", async () => {
+            const button = el("confirm-yes");
+            button.disabled = true;
+            const spinner = document.createElement("span");
+            spinner.className = "spinner";
+            spinner.setAttribute("aria-hidden", "true");
+            button.replaceChildren(spinner, document.createTextNode("Submitting…"));
+            try {
+                const result = await api("/vote", { method: "POST", body: JSON.stringify({ candidateId: selectedId }) });
+                hasVoted = true;
+                voter.hasVoted = true;
+                voter.receipt = result.receipt;
+                voter.votedAt = result.votedAt;
+                voteUncertain = false;
+                selectedId = null;
+                hideConfirm();
+                render();
+                el("vote-success-card").querySelector("p").textContent = "Receipt: " + result.receipt;
+                showVoteSuccess();
+            } catch (requestError) {
+                hideConfirm();
+                if (!requestError.status || requestError.status >= 500 || requestError.status === 409) {
+                    voteUncertain = true;
+                    render();
+                } else {
+                    if (requestError.status === 400) {
+                        try { election = await api("/election"); } catch (_) { }
+                    }
+                    render();
+                    setVoteStatus(requestError.message, "warning");
+                }
+            } finally {
+                button.disabled = false;
+                button.textContent = "Cast my vote";
+            }
+        });
+
+        el("check-vote-status").addEventListener("click", async () => {
+            const button = el("check-vote-status");
+            button.disabled = true;
+            setVoteStatus("Checking your vote status…", "info");
+            try {
+                const account = await api("/me");
+                voter = account.voter;
+                hasVoted = voter.hasVoted;
+                voteUncertain = false;
+                render();
+                if (!hasVoted) setVoteStatus("The server shows no vote recorded yet. You can review your choice and try again.", "warning");
+            } catch (_) {
+                setVoteStatus("We still couldn’t verify your vote. Check your connection and try checking again.", "warning");
+            } finally {
+                button.disabled = false;
+            }
+        });
+
+        async function loadDashboard() {
+            if (!sessionStorage.getItem("authToken")) { window.location.href = "login.html"; return; }
+            try {
+                const [loadedElection, candidateData, account] = await Promise.all([
+                    api("/election"), api("/candidates"), api("/me")
+                ]);
+                election = loadedElection;
+                voter = account.voter;
+                hasVoted = voter.hasVoted;
+                try { localStorage.removeItem("vote-receipt-" + voter.id); } catch (_) { }
+                candidates = shuffleCandidates(candidateData.candidates);
+                el("voter-name").textContent = voter.name;
+                el("election-title").textContent = election.title;
+                el("voter-results-note").textContent = election.status === "OPEN"
+                    ? "Results will be published after voting closes."
+                    : "Results will be published soon.";
+                render();
+            } catch (_) {
+                clearSession();
+                window.location.href = "login.html";
+            }
+        }
+
+        window.setInterval(async () => {
+            if (!election || !sessionStorage.getItem("authToken")) return;
+            updateDeadlineLine();
+            const deadline = parseDeadline(election.deadline);
+            if (election.status === "OPEN" && deadline && deadline.getTime() <= Date.now()) {
+                try {
+                    election = await api("/election");
+                    render();
+                } catch (_) { }
+            }
+        }, 60000);
+
+        loadDashboard();
+    </script>
+</body>
+</html>

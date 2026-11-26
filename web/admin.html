@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Election administration - Online Voting System</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+</head>
+<body class="admin-page">
+    <header class="topbar">
+        <span class="title">Online Voting System <span class="admin-tag">Administration</span></span>
+        <div id="admin-session" class="admin-session" hidden>
+            <span>Signed in as <strong id="admin-name"></strong></span>
+            <button id="admin-logout" class="btn ghost" type="button">Log out</button>
+        </div>
+    </header>
+
+    <main class="admin-layout">
+        <header class="admin-heading">
+            <div>
+                <p class="eyebrow">Admin console</p>
+                <h1>Election administration</h1>
+                <p id="admin-subtitle" class="muted">Sign in to manage the election.</p>
+            </div>
+        </header>
+
+        <div id="toast" class="admin-toast" hidden role="status" aria-live="polite">
+            <span id="toast-text"></span>
+            <button id="toast-dismiss" type="button" aria-label="Dismiss message">×</button>
+        </div>
+
+        <form id="admin-login" class="card admin-login" novalidate>
+            <h2>Administrator sign in</h2>
+            <label for="username">Administrator username</label>
+            <div class="input-with-icon"><i class="fa-solid fa-user" aria-hidden="true"></i><input id="username" type="text" autocomplete="username" placeholder="Enter your username" required></div>
+            <label for="password">Password</label>
+            <div class="input-with-icon"><i class="fa-solid fa-lock" aria-hidden="true"></i><input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required></div>
+            <button id="login-button" class="btn primary admin-main-action" type="submit">Sign in as administrator</button>
+        </form>
+
+        <section id="admin-controls" hidden>
+            <section class="card admin-stepper-card" aria-label="Election progress">
+                <ol class="admin-stepper">
+                    <li data-step="1"><span class="step-marker">1</span><span>Voting open</span></li>
+                    <li data-step="2"><span class="step-marker">2</span><span>Voting closed</span></li>
+                    <li data-step="3"><span class="step-marker">3</span><span>Results published</span></li>
+                </ol>
+            </section>
+
+            <div class="admin-grid">
+                <section class="card admin-card">
+                    <div class="admin-card-heading">
+                        <div>
+                            <p class="eyebrow">Election status</p>
+                            <h2 id="election-title">Student Council Election</h2>
+                        </div>
+                        <span id="state-badge" class="state-badge">Loading</span>
+                    </div>
+                    <p id="state-summary" class="muted admin-state-summary"></p>
+
+                    <div class="admin-actions">
+                        <button id="close-election" class="btn primary admin-main-action" type="button" hidden>Close voting</button>
+                        <button id="publish-results" class="btn primary admin-main-action" type="button" hidden>Publish verified results</button>
+                        <a id="view-results" class="btn primary admin-main-action" href="results.html?from=admin" hidden>View published results</a>
+                    </div>
+
+                    <div class="admin-audit-trail">
+                        <h3>Activity record</h3>
+                        <p><span>Voting closed</span><strong id="closed-audit">Not yet closed</strong></p>
+                        <p><span>Results published</span><strong id="published-audit">Not yet published</strong></p>
+                    </div>
+                </section>
+
+                <section class="card admin-card admin-review">
+                    <div class="admin-card-heading">
+                        <div>
+                            <p class="eyebrow">Integrity review</p>
+                            <h2>Vote count audit</h2>
+                        </div>
+                        <span id="audit-badge" class="state-badge state-neutral">Waiting for close</span>
+                    </div>
+                    <p id="audit-explanation" class="muted admin-state-summary">Candidate totals become available after voting closes.</p>
+                    <div id="audit-content" hidden>
+                        <div class="audit-stats">
+                            <div><span>Ballots cast</span><strong id="ballot-count">0</strong></div>
+                            <div><span>Voters who voted</span><strong id="voter-count">0</strong></div>
+                            <div><span>Turnout</span><strong id="turnout-count">0%</strong></div>
+                        </div>
+                        <p id="verification-status" class="verification-status" role="status"></p>
+                        <div class="tally-wrap">
+                            <table class="admin-tally">
+                                <caption>Candidate tally</caption>
+                                <thead><tr><th scope="col">Candidate</th><th scope="col">Votes</th><th scope="col">Share</th></tr></thead>
+                                <tbody id="candidate-tally"></tbody>
+                            </table>
+                        </div>
+                        <section id="tie-break-panel" class="tie-break-panel" hidden aria-labelledby="tie-break-heading">
+                            <h3 id="tie-break-heading">First-place tie</h3>
+                            <p id="tie-break-help" class="muted">After your tie-break process, record the selected candidate and how it was decided.</p>
+                            <div id="tie-break-form">
+                                <label for="tie-winner">Tie-break winner</label>
+                                <select id="tie-winner" required></select>
+                                <label for="tie-method">Decision method</label>
+                                <input id="tie-method" type="text" maxlength="100" placeholder="For example, runoff vote" required>
+                                <label for="tie-date">Decision date</label>
+                                <input id="tie-date" type="date" required>
+                                <label for="tie-notes">Outcome details <span class="muted">(optional)</span></label>
+                                <textarea id="tie-notes" rows="2" maxlength="240" placeholder="Optional brief note about the decision"></textarea>
+                                <button id="tie-break-submit" class="btn primary admin-main-action" type="button">Record tie-break decision</button>
+                            </div>
+                            <p id="tie-break-recorded" class="tie-break-recorded" hidden></p>
+                        </section>
+                    </div>
+                </section>
+            </div>
+
+            <section class="danger-zone" aria-labelledby="danger-heading">
+                <div>
+                    <p class="eyebrow">Danger zone</p>
+                    <h2 id="danger-heading">Reset demo election</h2>
+                    <p>This permanently clears every demo ballot and published result, resets voter vote-status flags, and reopens voting. Accounts and candidates are kept.</p>
+                </div>
+                <button id="reset-demo-election" class="btn danger-outline" type="button">Reset demo election…</button>
+            </section>
+        </section>
+    </main>
+
+    <dialog id="action-dialog" class="admin-dialog" aria-labelledby="dialog-title" aria-describedby="dialog-description">
+        <div class="admin-dialog-content">
+            <p class="eyebrow" id="dialog-eyebrow">Confirm action</p>
+            <h2 id="dialog-title"></h2>
+            <p id="dialog-description" class="muted"></p>
+            <div id="reset-word-wrap" hidden>
+                <label for="reset-word">Type <strong>RESET</strong> to confirm</label>
+                <input id="reset-word" type="text" autocomplete="off" spellcheck="false">
+                <p id="reset-word-error" class="field-error" hidden>Enter RESET exactly to continue.</p>
+            </div>
+            <div class="dialog-actions">
+                <button id="dialog-cancel" class="btn ghost" type="button">Cancel</button>
+                <button id="dialog-confirm" class="btn primary" type="button">Confirm</button>
+            </div>
+        </div>
+    </dialog>
+
+    <script src="app.js"></script>
+    <script>
+        const byId = id => document.getElementById(id);
+        let adminToken = "";
+        let adminName = "";
+        let currentOverview = null;
+        let pendingAction = null;
+        let toastTimer = null;
+
+        function showToast(message, kind = "info") {
+            const toast = byId("toast");
+            toast.className = "admin-toast toast-" + kind;
+            toast.setAttribute("role", kind === "error" ? "alert" : "status");
+            byId("toast-text").textContent = message;
+            toast.hidden = false;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { toast.hidden = true; }, 7000);
+        }
+
+        async function adminRequest(path, method = "GET", payload = null) {
+            const headers = { Authorization: "Bearer " + adminToken };
+            if (payload) headers["Content-Type"] = "application/json";
+            const response = await fetch("/api" + path, {
+                method,
+                headers,
+                body: payload ? JSON.stringify(payload) : undefined
+            });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || "The request could not be completed.");
+            return body;
+        }
+
+        function auditLabel(person, timestamp, emptyLabel) {
+            if (!person || !timestamp) return emptyLabel;
+            const date = new Date(timestamp.replace(" ", "T"));
+            const formatted = Number.isNaN(date.getTime())
+                ? timestamp
+                : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+            return person + " · " + formatted;
+        }
+
+        function updateStepper(election) {
+            const current = election.resultsPublished ? 3 : election.status === "CLOSED" ? 2 : 1;
+            document.querySelectorAll(".admin-stepper li").forEach(item => {
+                const step = Number(item.dataset.step);
+                item.classList.toggle("is-complete", step < current);
+                item.classList.toggle("is-current", step === current);
+                if (step === current) item.setAttribute("aria-current", "step");
+                else item.removeAttribute("aria-current");
+                item.querySelector(".step-marker").textContent = step < current ? "✓" : String(step);
+            });
+        }
+
+        function updateTallies(data) {
+            const closed = data.election.status === "CLOSED";
+            byId("audit-content").hidden = !closed;
+            byId("tie-break-panel").hidden = !closed || data.winnerIds.length < 2;
+            if (!closed) {
+                byId("audit-badge").className = "state-badge state-neutral";
+                byId("audit-badge").textContent = "Waiting for close";
+                byId("audit-explanation").textContent = "Candidate totals are hidden while voting is open. Close voting to review the count and audit.";
+                return;
+            }
+
+            byId("audit-explanation").textContent = "Review the anonymous ballot count and turnout before publishing.";
+            byId("ballot-count").textContent = data.totalVotes;
+            byId("voter-count").textContent = data.votersWhoVoted + " / " + data.registeredVoters;
+            byId("turnout-count").textContent = data.turnoutPercent.toFixed(1) + "%";
+            const badge = byId("audit-badge");
+            badge.className = "state-badge " + (data.consistent ? "state-good" : "state-bad");
+            badge.textContent = data.consistent ? "Counts match" : "Count mismatch";
+            const verification = byId("verification-status");
+            verification.className = "verification-status " + (data.consistent ? "verification-good" : "verification-bad");
+            verification.textContent = data.consistent
+                ? "Verified: " + data.totalVotes + " ballots match " + data.votersWhoVoted + " voter records."
+                : "Publishing is blocked: " + data.totalVotes + " ballots do not match " + data.votersWhoVoted + " voter records.";
+
+            const tbody = byId("candidate-tally");
+            tbody.replaceChildren();
+            data.tallies.forEach(candidate => {
+                const row = document.createElement("tr");
+                const name = document.createElement("th");
+                name.scope = "row";
+                name.textContent = candidate.name;
+                const votes = document.createElement("td");
+                votes.textContent = candidate.votes;
+                const share = document.createElement("td");
+                share.textContent = candidate.percent.toFixed(1) + "%";
+                row.append(name, votes, share);
+                tbody.append(row);
+            });
+
+            if (data.winnerIds.length > 1) {
+                const tieBreak = data.audit.tieBreak;
+                const form = byId("tie-break-form");
+                const recorded = byId("tie-break-recorded");
+                form.hidden = Boolean(tieBreak);
+                recorded.hidden = !tieBreak;
+                if (tieBreak) {
+                    const chosen = data.tallies.find(candidate => candidate.candidateId === tieBreak.candidateId);
+                    recorded.textContent = "Recorded outcome: " + (chosen ? chosen.name : "selected candidate") +
+                        " by " + tieBreak.method + " on " + tieBreak.date +
+                        (tieBreak.notes ? ". " + tieBreak.notes : "") + ". Recorded by " + tieBreak.by + ".";
+                } else {
+                    const selector = byId("tie-winner");
+                    selector.replaceChildren();
+                    data.tallies.filter(candidate => data.winnerIds.includes(candidate.candidateId)).forEach(candidate => {
+                        const option = document.createElement("option");
+                        option.value = candidate.candidateId;
+                        option.textContent = candidate.name + " — " + candidate.votes + " votes";
+                        selector.append(option);
+                    });
+                    byId("tie-break-submit").disabled = !data.consistent;
+                    byId("tie-break-help").textContent = data.consistent
+                        ? "After the tie-break process is complete, record its outcome here. The page will identify the result as tie-break resolved."
+                        : "Fix the ballot-count mismatch before recording a tie-break decision.";
+                    if (!byId("tie-date").value) {
+                        const now = new Date();
+                        byId("tie-date").value = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+                    }
+                }
+            }
+        }
+
+        function renderOverview(data) {
+            currentOverview = data;
+            const election = data.election;
+            byId("election-title").textContent = election.title;
+            byId("state-badge").textContent = election.resultsPublished ? "Results live" : election.status === "CLOSED" ? "Closed" : "Open";
+            byId("state-badge").className = "state-badge " + (election.resultsPublished ? "state-good" : election.status === "CLOSED" ? "state-warn" : "state-neutral");
+
+            if (election.resultsPublished) byId("admin-subtitle").textContent = "Results are live for voters to view.";
+            else if (election.status === "CLOSED") byId("admin-subtitle").textContent = "Voting is closed. Review the audit before publishing.";
+            else byId("admin-subtitle").textContent = "Voting is open. Close the election when the voting period ends.";
+            byId("state-summary").textContent = election.resultsPublished
+                ? "The verified result has been published. Voters can view the aggregate count."
+                : election.status === "CLOSED"
+                    ? "No more ballots can be submitted. Review the count and publish when the audit passes."
+                    : "Voters can submit one ballot each. Candidate totals remain hidden until voting closes.";
+
+            byId("close-election").hidden = election.status !== "OPEN";
+            byId("publish-results").hidden = election.status !== "CLOSED" || election.resultsPublished;
+            byId("publish-results").disabled = !data.consistent;
+            byId("publish-results").title = data.consistent ? "Publish the audited result" : "Resolve the count mismatch before publishing";
+            byId("view-results").hidden = !election.resultsPublished;
+            byId("closed-audit").textContent = auditLabel(data.audit.closedBy, data.audit.closedAt,
+                election.status === "CLOSED" ? "Closed before audit logging" : "Not yet closed");
+            byId("published-audit").textContent = auditLabel(data.audit.publishedBy, data.audit.publishedAt,
+                election.resultsPublished ? "Published before audit logging" : "Not yet published");
+            byId("admin-name").textContent = adminName;
+            byId("admin-session").hidden = false;
+            updateStepper(election);
+            updateTallies(data);
+            byId("admin-controls").hidden = false;
+        }
+
+        async function refreshOverview() {
+            renderOverview(await adminRequest("/admin/overview"));
+        }
+
+        function openActionDialog(action) {
+            pendingAction = action;
+            const isReset = action === "reset";
+            byId("reset-word-wrap").hidden = !isReset;
+            byId("reset-word").value = "";
+            byId("reset-word-error").hidden = true;
+            byId("dialog-eyebrow").textContent = isReset ? "Danger zone" : "Confirm election action";
+            byId("dialog-title").textContent = action === "close" ? "Close voting?" : action === "publish" ? "Publish verified results?" : action === "tie" ? "Record tie-break outcome?" : "Reset demo election?";
+            if (action === "close") {
+                const registered = currentOverview ? currentOverview.registeredVoters : "all";
+                byId("dialog-description").textContent = "Voting will close for " + registered + " registered voters. No more ballots can be submitted. This cannot be undone except by resetting the demo election.";
+            } else if (action === "publish") {
+                const total = currentOverview ? currentOverview.totalVotes : 0;
+                byId("dialog-description").textContent = "The verified aggregate result based on " + total + " ballots will become visible to voters. Review the tally and audit before continuing.";
+            } else if (action === "tie") {
+                const candidate = currentOverview.tallies.find(item => item.candidateId === Number(byId("tie-winner").value));
+                byId("dialog-description").textContent = "Record " + (candidate ? candidate.name : "the selected candidate") +
+                    " as the tie-break outcome using " + byId("tie-method").value.trim() + " on " + byId("tie-date").value +
+                    ". This records the administrator-entered decision for the public results page.";
+            } else {
+                byId("dialog-description").textContent = "This permanently erases every ballot and published result, resets all voter vote-status flags, and reopens voting. Voter accounts and candidates will remain.";
+            }
+            byId("dialog-confirm").textContent = action === "close" ? "Close voting" : action === "publish" ? "Publish results" : action === "tie" ? "Record decision" : "Reset demo election";
+            byId("dialog-confirm").className = action === "reset" ? "btn danger-outline" : "btn primary";
+            byId("action-dialog").showModal();
+            if (isReset) byId("reset-word").focus();
+            else byId("dialog-confirm").focus();
+        }
+
+        function setBusy(button, busy, label) {
+            button.disabled = busy;
+            button.setAttribute("aria-busy", busy ? "true" : "false");
+            if (busy) {
+                const spinner = document.createElement("span");
+                spinner.className = "spinner";
+                spinner.setAttribute("aria-hidden", "true");
+                button.replaceChildren(spinner, document.createTextNode("Working…"));
+            } else button.textContent = label;
+        }
+
+        function setActionsBusy(busy, activeAction = "") {
+            const actions = [
+                ["close-election", "close", "Close voting"],
+                ["publish-results", "publish", "Publish verified results"],
+                ["reset-demo-election", "reset", "Reset demo election…"],
+                ["tie-break-submit", "tie", "Record tie-break decision"]
+            ];
+            actions.forEach(([id, action, label]) => {
+                const button = byId(id);
+                const isActive = busy && action === activeAction;
+                button.disabled = busy || (id === "publish-results" && currentOverview && !currentOverview.consistent);
+                button.setAttribute("aria-busy", isActive ? "true" : "false");
+                if (isActive) {
+                    const spinner = document.createElement("span");
+                    spinner.className = "spinner";
+                    spinner.setAttribute("aria-hidden", "true");
+                    button.replaceChildren(spinner, document.createTextNode("Working…"));
+                } else button.textContent = label;
+            });
+        }
+
+        async function performAction(action) {
+            setActionsBusy(true, action);
+            byId("action-dialog").close();
+            try {
+                const path = action === "close" ? "/admin/close-election" : action === "publish" ? "/admin/publish-results" : action === "tie" ? "/admin/resolve-tie" : "/admin/reset-demo-election";
+                const payload = action === "tie" ? {
+                    candidateId: Number(byId("tie-winner").value),
+                    method: byId("tie-method").value.trim(),
+                    date: byId("tie-date").value,
+                    notes: byId("tie-notes").value.trim()
+                } : null;
+                const result = await adminRequest(path, "POST", payload);
+                await refreshOverview();
+                showToast(result.message, action === "close" ? "info" : "success");
+            } catch (error) {
+                showToast(error.message, "error");
+            } finally {
+                setActionsBusy(false);
+            }
+        }
+
+        byId("admin-login").addEventListener("submit", async event => {
+            event.preventDefault();
+            const button = byId("login-button");
+            setBusy(button, true, "Sign in as administrator");
+            try {
+                const response = await fetch("/api/admin/login", {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username: byId("username").value, password: byId("password").value })
+                });
+                const body = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(body.error || "Sign-in failed.");
+                adminToken = body.token;
+                adminName = body.admin.name;
+                await refreshOverview();
+                byId("admin-login").hidden = true;
+                showToast("Signed in as " + adminName + ".", "info");
+            } catch (error) {
+                showToast(error.message, "error");
+            } finally {
+                setBusy(button, false, "Sign in as administrator");
+            }
+        });
+
+        byId("close-election").addEventListener("click", () => openActionDialog("close"));
+        byId("publish-results").addEventListener("click", () => openActionDialog("publish"));
+        byId("reset-demo-election").addEventListener("click", () => openActionDialog("reset"));
+        byId("tie-break-submit").addEventListener("click", () => {
+            if (!byId("tie-method").reportValidity()) return;
+            if (!byId("tie-date").reportValidity()) return;
+            openActionDialog("tie");
+        });
+        byId("dialog-cancel").addEventListener("click", () => byId("action-dialog").close());
+        byId("dialog-confirm").addEventListener("click", () => {
+            if (pendingAction === "reset" && byId("reset-word").value.trim() !== "RESET") {
+                byId("reset-word-error").hidden = false;
+                byId("reset-word").focus();
+                return;
+            }
+            performAction(pendingAction);
+        });
+        byId("toast-dismiss").addEventListener("click", () => {
+            byId("toast").hidden = true;
+            clearTimeout(toastTimer);
+        });
+        byId("admin-logout").addEventListener("click", async () => {
+            try {
+                await fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + adminToken } });
+            } catch (_) {
+                // Clear the local admin view even if the server cannot be reached.
+            } finally {
+                adminToken = "";
+                adminName = "";
+                byId("admin-controls").hidden = true;
+                byId("admin-session").hidden = true;
+                byId("admin-login").hidden = false;
+                byId("password").value = "";
+                showToast("You have been signed out.", "info");
+            }
+        });
+    </script>
+</body>
+</html>

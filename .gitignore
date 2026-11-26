@@ -1,0 +1,41 @@
+# Local databases, journals, and backups (may contain voter records or ballots)
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.bak
+*.backup
+*.db-backup
+
+# Local toolchains, generated test artifacts, and build output
+.tools/
+.test-artifacts/
+build/
+test_concurrency.db
+
+# Compiled binaries and debug output
+*.exe
+*.dll
+*.o
+*.obj
+*.a
+*.lib
+*.pdb
+*.ilk
+*.log
+
+# Local credentials and environment configuration
+.env
+.env.*
+!.env.example
+smtp-config.cmd
+secrets.*
+*-secrets.*
+
+# IDE and operating system files
+.vscode/
+.idea/
+.vs/
+.DS_Store
+Thumbs.db

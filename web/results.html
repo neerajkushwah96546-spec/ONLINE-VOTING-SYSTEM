@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Election Results - Online Voting System</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+</head>
+<body>
+    <header class="topbar">
+        <span class="title">Online Voting System <span class="auth-tag">Student election portal</span></span>
+        <a id="return-link" class="btn ghost" href="dashboard.html">Back to dashboard</a>
+    </header>
+
+    <main class="container results-page">
+        <section id="results-content" hidden>
+            <section class="card panel results-heading">
+                <div class="panel-head">
+                    <div>
+                        <p id="result-stage" class="eyebrow">Official result</p>
+                        <h1 id="election-title">Election results</h1>
+                    </div>
+                    <span id="result-status" class="pill result-status-pill"><i id="result-status-icon" class="fa-solid fa-check" aria-hidden="true"></i> <span id="result-status-text">RESULTS DECLARED</span></span>
+                </div>
+                <p id="result-intro" class="muted">Final totals are calculated from anonymous ballots recorded before voting closed.</p>
+                <p id="published-at" class="publish-time"></p>
+            </section>
+
+            <section id="winner-card" class="winner-card" aria-labelledby="winner-name">
+                <div id="winner-icon" class="winner-trophy" aria-hidden="true"><i class="fa-solid fa-trophy"></i></div>
+                <div>
+                    <p class="eyebrow" id="winner-label"></p>
+                    <div class="winner-name-line"><h2 id="winner-name"></h2><span id="winner-tag" class="winner-tag">Winner</span></div>
+                    <p id="winner-party" class="winner-party"></p>
+                    <p id="winner-result" class="winner-result"></p>
+                    <p id="tie-break-detail" class="tie-break-detail" hidden></p>
+                </div>
+            </section>
+
+            <section class="result-summary" aria-label="Election summary">
+                <div class="card summary-stat"><span>Registered voters</span><strong id="registered-voters"></strong></div>
+                <div class="card summary-stat"><span>Votes cast</span><strong id="votes-cast"></strong></div>
+                <div class="card summary-stat"><span>Voter turnout</span><strong id="turnout"></strong></div>
+            </section>
+
+            <section class="card panel">
+                <div class="panel-head">
+                    <h2>Candidate results</h2>
+                    <span class="muted">Final vote count</span>
+                </div>
+                <div id="result-list" class="result-list"></div>
+                <p class="note">Only aggregated vote totals are shown. Individual voter choices are never displayed.</p>
+            </section>
+        </section>
+
+        <section id="result-message" class="card panel" aria-live="polite">
+            <p class="eyebrow">Election results</p>
+            <h1 id="message-heading" style="margin-top:5px">Loading results…</h1>
+            <p id="message-text" class="muted" style="margin-bottom:0"></p>
+        </section>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        const byId = id => document.getElementById(id);
+        const initials = name => name.split(" ").map(word => word[0]).join("").slice(0, 2).toUpperCase();
+        if (new URLSearchParams(window.location.search).get("from") === "admin") {
+            byId("return-link").href = "admin.html";
+            byId("return-link").textContent = "Back to admin page";
+        }
+
+        function renderResult(data) {
+            byId("election-title").textContent = data.election.title;
+            byId("registered-voters").textContent = data.registeredVoters;
+            byId("votes-cast").textContent = data.totalVotes;
+            byId("turnout").textContent = data.turnoutPercent.toFixed(1) + "%";
+            const winnerCard = byId("winner-card");
+            const outcome = data.outcome;
+            const isPendingTie = outcome === "tie_pending";
+            const isResolvedTie = outcome === "tie_resolved";
+            const winner = data.tallies.find(item => data.winnerIds.includes(item.candidateId));
+            const tiedCandidates = data.tallies.filter(item => data.tiedCandidateIds.includes(item.candidateId));
+            const resultIcon = byId("winner-icon");
+            const resultStatus = byId("result-status");
+            byId("result-intro").textContent = isPendingTie
+                ? "This published count is provisional because the first-place candidates are tied. No winner has been declared."
+                : isResolvedTie
+                    ? "The first-place tie-break outcome has been recorded by the administrator."
+                    : "Final totals are calculated from anonymous ballots recorded before voting closed.";
+
+            byId("winner-card").className = "winner-card";
+            byId("winner-tag").hidden = true;
+            byId("tie-break-detail").hidden = true;
+            if (isPendingTie) {
+                byId("result-stage").textContent = "Provisional count";
+                byId("result-status-text").textContent = "TIE · PROVISIONAL";
+                byId("result-status-icon").className = "fa-solid fa-circle-info";
+                resultStatus.className = "pill result-status-pill status-provisional";
+                winnerCard.classList.add("tie-result-card");
+                resultIcon.className = "winner-icon tie-icon";
+                resultIcon.replaceChildren();
+                const infoIcon = document.createElement("i");
+                infoIcon.className = "fa-solid fa-circle-info";
+                infoIcon.setAttribute("aria-hidden", "true");
+                resultIcon.append(infoIcon);
+                byId("winner-label").textContent = "Provisional result";
+                const tiedNames = tiedCandidates.map(item => item.name);
+                const tiedNamesText = tiedNames.length < 2 ? tiedNames[0] : tiedNames.length === 2
+                    ? tiedNames[0] + " and " + tiedNames[1]
+                    : tiedNames.slice(0, -1).join(", ") + ", and " + tiedNames[tiedNames.length - 1];
+                byId("winner-name").textContent = "Tie between " + tiedNamesText;
+                byId("winner-party").textContent = "No winner has been declared yet.";
+                byId("winner-result").textContent = (tiedCandidates[0]?.votes ?? 0) + " votes each. The election administrator will record the tie-break method, outcome, and date here.";
+            } else if (outcome === "no_votes") {
+                byId("result-stage").textContent = "Election result";
+                byId("result-status-text").textContent = "NO VOTES CAST";
+                byId("result-status-icon").className = "fa-solid fa-circle-info";
+                resultStatus.className = "pill result-status-pill status-neutral";
+                winnerCard.classList.add("tie-result-card");
+                resultIcon.className = "winner-icon tie-icon";
+                resultIcon.replaceChildren();
+                const infoIcon = document.createElement("i");
+                infoIcon.className = "fa-solid fa-circle-info";
+                infoIcon.setAttribute("aria-hidden", "true");
+                resultIcon.append(infoIcon);
+                byId("winner-label").textContent = "Result status";
+                byId("winner-name").textContent = "No votes were cast";
+                byId("winner-party").textContent = "No winner has been declared.";
+                byId("winner-result").textContent = "The election closed without any recorded ballots.";
+            } else if (winner) {
+                byId("result-stage").textContent = isResolvedTie ? "Tie-break result" : "Official result";
+                byId("result-status-text").textContent = isResolvedTie ? "TIE-BREAK RECORDED" : "RESULTS DECLARED";
+                byId("result-status-icon").className = isResolvedTie ? "fa-solid fa-scale-balanced" : "fa-solid fa-check";
+                resultStatus.className = "pill result-status-pill";
+                resultIcon.className = "winner-trophy";
+                resultIcon.replaceChildren();
+                const trophyIcon = document.createElement("i");
+                trophyIcon.className = "fa-solid fa-trophy";
+                trophyIcon.setAttribute("aria-hidden", "true");
+                resultIcon.append(trophyIcon);
+                byId("winner-label").textContent = "Elected " + data.election.position;
+                byId("winner-name").textContent = winner.name;
+                byId("winner-tag").textContent = "Winner";
+                byId("winner-tag").hidden = false;
+                byId("winner-party").textContent = winner.party ? winner.partySymbol + "  " + winner.party : "";
+                const summary = [winner.votes + " votes", winner.percent.toFixed(1) + "% of votes cast"];
+                if (isResolvedTie) {
+                    const tieBreak = data.tieBreak;
+                    byId("tie-break-detail").textContent = "Tie-break resolved by " + tieBreak.method + " on " + formatDate(tieBreak.date) +
+                        (tieBreak.notes ? ". " + tieBreak.notes : "") + ". Recorded by " + tieBreak.by + ".";
+                    byId("tie-break-detail").hidden = false;
+                } else {
+                    summary.push("Won by " + data.winnerMargin + (data.winnerMargin === 1 ? " vote" : " votes"));
+                    summary.push(data.winnerHasMajority ? "Won with a majority" : "Won with the most votes");
+                }
+                byId("winner-result").textContent = summary.join(" · ");
+            }
+
+            const publishText = formatDateTime(data.election.publishedAt);
+            byId("published-at").textContent = publishText ? "Published " + publishText : "Publish time unavailable for this older result.";
+
+            const list = byId("result-list");
+            list.replaceChildren();
+            data.tallies.forEach(candidate => {
+                const isFinalWinner = data.winnerIds.includes(candidate.candidateId) && !isPendingTie;
+                const wasTiedAtTop = data.tiedCandidateIds.includes(candidate.candidateId);
+                const row = document.createElement("article");
+                row.className = "result-row" + (isFinalWinner ? " winner" : wasTiedAtTop ? " tied" : "");
+                row.style.setProperty("--candidate-color", candidate.color);
+
+                const avatar = document.createElement("div");
+                avatar.className = "avatar";
+                avatar.textContent = initials(candidate.name);
+
+                const info = document.createElement("div");
+                info.className = "result-info";
+                const name = document.createElement("div");
+                name.className = "result-name";
+                name.append(candidate.name);
+                if (isFinalWinner || wasTiedAtTop) {
+                    const label = document.createElement("span");
+                    label.className = isFinalWinner ? "winner-label" : "tied-label";
+                    label.textContent = isFinalWinner ? "Winner" : "Tied";
+                    name.append(label);
+                }
+                if (candidate.party) {
+                    const party = document.createElement("div");
+                    party.className = "party";
+                    party.textContent = candidate.partySymbol + "  " + candidate.party;
+                    info.append(name, party);
+                } else {
+                    info.append(name);
+                }
+                const bar = document.createElement("div");
+                bar.className = "result-bar";
+                const fill = document.createElement("span");
+                fill.style.width = candidate.percent + "%";
+                bar.append(fill);
+                info.append(bar);
+
+                const votes = document.createElement("div");
+                votes.className = "result-votes";
+                const total = document.createElement("strong");
+                total.textContent = candidate.votes;
+                const detail = document.createElement("span");
+                detail.textContent = candidate.votes === 1 ? "vote · " : "votes · ";
+                detail.textContent += candidate.percent.toFixed(1) + "%";
+                votes.append(total, detail);
+                row.append(avatar, info, votes);
+                list.append(row);
+            });
+            byId("results-content").hidden = false;
+            byId("result-message").hidden = true;
+        }
+
+        function formatDate(value) {
+            if (!value) return "date unavailable";
+            const date = new Date(value + "T00:00:00");
+            return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(date);
+        }
+
+        function formatDateTime(value) {
+            if (!value) return "";
+            const date = new Date(value.replace(" ", "T"));
+            return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(date);
+        }
+
+        async function loadResults() {
+            try {
+                renderResult(await api("/results"));
+            } catch (error) {
+                byId("message-heading").textContent = error.message === "Results have not been published yet."
+                    ? "Results have not been declared yet"
+                    : "Results are unavailable";
+                byId("message-text").textContent = error.message === "Results have not been published yet."
+                    ? "The administrator will publish the verified count once voting has closed."
+                    : error.message;
+            }
+        }
+        loadResults();
+    </script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Create account - Online Voting System</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+</head>
+<body class="login-page signup-page auth-page">
+    <header class="topbar auth-banner">
+        <span class="title">Online Voting System <span class="auth-tag">Student election portal</span></span>
+    </header>
+    <main class="card login-card">
+        <div class="brand">
+            <div class="logo" aria-hidden="true"><i class="fa-solid fa-user"></i></div>
+            <h1>Create account</h1>
+            <p class="muted">Register to take part in the election</p>
+        </div>
+
+        <form id="signup-form" novalidate>
+            <label for="name">Full name</label>
+            <div class="input-with-icon">
+                <i class="fa-solid fa-user" aria-hidden="true"></i>
+                <input id="name" type="text" placeholder="Enter your full name" autocomplete="name">
+            </div>
+
+            <label for="email">College email address</label>
+            <div class="input-with-icon">
+                <i class="fa-solid fa-envelope" aria-hidden="true"></i>
+                <input id="email" type="email" placeholder="example@mitsgwl.ac.in" autocomplete="email">
+            </div>
+
+            <label for="password">Create password</label>
+            <div class="input-with-icon">
+                <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                <input id="password" type="password" placeholder="At least 8 characters" autocomplete="new-password">
+            </div>
+
+            <p id="message" class="error" role="alert" hidden></p>
+            <button type="submit" class="btn primary">Create account</button>
+        </form>
+
+        <p class="account-prompt">Already have an account? <a href="login.html">Login</a></p>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        document.getElementById("signup-form").addEventListener("submit", async function (event) {
+            event.preventDefault();
+            const name = document.getElementById("name").value.trim();
+            const email = document.getElementById("email").value.trim();
+            const password = document.getElementById("password").value;
+            const message = document.getElementById("message");
+
+            if (!name || !email || !password) {
+                message.textContent = "Please complete every field.";
+            } else if (!/^[^\s@]+@mitsgwl\.ac\.in$/i.test(email)) {
+                message.textContent = "Use your MITS college email address (@mitsgwl.ac.in).";
+            } else if (password.length < 8) {
+                message.textContent = "Your password must contain at least 8 characters.";
+            } else {
+                try {
+                    const response = await api("/register", {
+                        method: "POST",
+                        body: JSON.stringify({ name, email, password })
+                    });
+                    saveSession(response.token, response.voter);
+                    window.location.href = "dashboard.html";
+                    return;
+                } catch (requestError) {
+                    message.textContent = requestError.message;
+                }
+            }
+            message.hidden = false;
+        });
+    </script>
+</body>
+</html>

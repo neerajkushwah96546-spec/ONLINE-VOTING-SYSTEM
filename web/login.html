@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Online Voting System</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+</head>
+<body class="login-page auth-page">
+    <header class="topbar auth-banner">
+        <span class="title">Online Voting System <span class="auth-tag">Student election portal</span></span>
+    </header>
+    <main class="card login-card">
+        <div class="brand">
+            <div class="logo">&#10003;</div>
+            <h1>Student login</h1>
+            <p class="muted">Login to cast your vote</p>
+        </div>
+
+        <form id="login-form" novalidate>
+            <label for="email">Email address</label>
+            <div class="input-with-icon">
+                <i class="fa-solid fa-envelope" aria-hidden="true"></i>
+                <input id="email" type="email" placeholder="example@mitsgwl.ac.in" autocomplete="username">
+            </div>
+
+            <label for="password">Password</label>
+            <div class="input-with-icon">
+                <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                <input id="password" type="password" placeholder="Enter your password" autocomplete="current-password">
+            </div>
+
+            <p id="error" class="error" role="alert" hidden></p>
+            <button type="submit" class="btn primary">Login</button>
+            <p class="form-link"><a href="forgetpass.html">Forgot password?</a></p>
+        </form>
+
+        <p class="account-prompt">Don't have an account? <a href="signup.html">Create account</a></p>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+        document.getElementById("login-form").addEventListener("submit", async function (event) {
+            event.preventDefault();
+            const email = document.getElementById("email").value.trim().toLowerCase();
+            const password = document.getElementById("password").value;
+            const error = document.getElementById("error");
+
+            function fail(message) { error.textContent = message; error.hidden = false; }
+
+            // Client-side checks: quick feedback only. The server must repeat them.
+            if (!email || !password) return fail("Please enter both your email and password.");
+            if (!/^[^\s@]+@mitsgwl\.ac\.in$/i.test(email)) return fail("Use your MITS college email address (@mitsgwl.ac.in).");
+
+            try {
+                const response = await api("/login", {
+                    method: "POST",
+                    body: JSON.stringify({ email, password })
+                });
+                saveSession(response.token, response.voter);
+                window.location.href = "dashboard.html";
+            } catch (requestError) {
+                fail(requestError.message);
+            }
+        });
+
+    </script>
+</body>
+</html>
